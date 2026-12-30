@@ -1,0 +1,6 @@
+{
+  "name": "Cine3D Studio",
+  "description": "Studio render video AI 3D berbasis prompt-to-video dengan Three.js WebGL 60fps, ekspor hingga 4K (durasi 60 detik), dukungan render offline, dan integrasi cloud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

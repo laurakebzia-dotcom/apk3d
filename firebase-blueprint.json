@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "AI-generated 3D WebGL video project scene recipe synced to cloud for offline or instant re-rendering.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this project." },
+        "title": { "type": "string", "description": "Project title (1-120 chars)." },
+        "prompt": { "type": "string", "description": "Original user prompt used to generate the 3D scene." },
+        "directorNotes": { "type": "string", "description": "Concise cinematic direction summary from AI." },
+        "scenePreset": {
+          "type": "string",
+          "enum": ["neon_cyber_city", "crystal_cosmos", "solar_monolith", "ocean_prism", "quantum_helix", "volcanic_forge"]
+        },
+        "durationSeconds": { "type": "integer", "description": "Duration in seconds (5-60)." },
+        "resolution": {
+          "type": "string",
+          "enum": ["HD_720P", "FHD_1080P", "QHD_2K", "UHD_4K"]
+        },
+        "fps": { "type": "integer", "description": "Target frame rate (24-60)." },
+        "cameraMode": {
+          "type": "string",
+          "enum": ["orbit", "dolly", "drone", "crane", "spiral"]
+        },
+        "sceneSpecJson": { "type": "string", "description": "Compact serialized JSON of 3D lights, palette, particles, and keyframes." },
+        "cloudSynced": { "type": "boolean", "description": "Whether the project metadata is backed up in Firestore." },
+        "storageBytesEstimate": { "type": "integer", "description": "Estimated export file size in bytes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "prompt", "directorNotes", "scenePreset", "durationSeconds", "resolution", "fps", "cameraMode", "sceneSpecJson", "cloudSynced", "storageBytesEstimate", "createdAt", "updatedAt"]
+    },
+    "RenderRecord": {
+      "title": "RenderRecord",
+      "description": "Metadata record of an offline or cloud-synced 3D video export.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "resolution": {
+          "type": "string",
+          "enum": ["HD_720P", "FHD_1080P", "QHD_2K", "UHD_4K"]
+        },
+        "codec": {
+          "type": "string",
+          "enum": ["H264_HIGH", "HEVC_OPT"]
+        },
+        "fps": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "fileSizeBytes": { "type": "integer" },
+        "renderMode": {
+          "type": "string",
+          "enum": ["OFFLINE_LOCAL", "CLOUD_SYNC"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["QUEUED", "RENDERING", "COMPLETED", "ARCHIVED", "FAILED"]
+        },
+        "localAvailable": { "type": "boolean" },
+        "localFileName": { "type": "string" },
+        "sceneSpecJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "projectTitle", "resolution", "codec", "fps", "durationSeconds", "fileSizeBytes", "renderMode", "status", "localAvailable", "createdAt", "updatedAt"]
+    },
+    "StoragePreferences": {
+      "title": "StoragePreferences",
+      "description": "User storage management and default rendering preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "storageBudgetMb": { "type": "integer" },
+        "autoCleanCache": { "type": "boolean" },
+        "offlineOnlyMode": { "type": "boolean" },
+        "defaultResolution": {
+          "type": "string",
+          "enum": ["HD_720P", "FHD_1080P", "QHD_2K", "UHD_4K"]
+        },
+        "defaultFps": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "storageBudgetMb", "autoCleanCache", "offlineOnlyMode", "defaultResolution", "defaultFps", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/VideoProject" },
+      "description": "User-owned AI 3D video scene projects."
+    },
+    "/users/{userId}/renders/{renderId}": {
+      "schema": { "$ref": "#/entities/RenderRecord" },
+      "description": "User-owned video export render records and archive metadata."
+    },
+    "/users/{userId}/settings/{prefId}": {
+      "schema": { "$ref": "#/entities/StoragePreferences" },
+      "description": "User storage optimization and render defaults."
+    }
+  }
+}

@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPreset(preset) {
+      return preset in [
+        'neon_cyber_city',
+        'crystal_cosmos',
+        'solar_monolith',
+        'ocean_prism',
+        'quantum_helix',
+        'volcanic_forge'
+      ];
+    }
+
+    function isValidResolution(res) {
+      return res in ['HD_720P', 'FHD_1080P', 'QHD_2K', 'UHD_4K'];
+    }
+
+    function isValidCameraMode(mode) {
+      return mode in ['orbit', 'dolly', 'drone', 'crane', 'spiral'];
+    }
+
+    function isValidCodec(codec) {
+      return codec in ['H264_HIGH', 'HEVC_OPT'];
+    }
+
+    function isValidRenderMode(mode) {
+      return mode in ['OFFLINE_LOCAL', 'CLOUD_SYNC'];
+    }
+
+    function isValidRenderStatus(status) {
+      return status in ['QUEUED', 'RENDERING', 'COMPLETED', 'ARCHIVED', 'FAILED'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidVideoProject(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1200 &&
+        data.directorNotes is string && data.directorNotes.size() <= 1000 &&
+        isValidPreset(data.scenePreset) &&
+        data.durationSeconds is int && data.durationSeconds >= 5 && data.durationSeconds <= 60 &&
+        isValidResolution(data.resolution) &&
+        data.fps is int && data.fps >= 24 && data.fps <= 60 &&
+        isValidCameraMode(data.cameraMode) &&
+        data.sceneSpecJson is string && data.sceneSpecJson.size() >= 2 && data.sceneSpecJson.size() <= 24000 &&
+        data.cloudSynced is bool &&
+        data.storageBytesEstimate is int && data.storageBytesEstimate >= 0 && data.storageBytesEstimate <= 50000000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRenderRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.projectId) &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 120 &&
+        isValidResolution(data.resolution) &&
+        isValidCodec(data.codec) &&
+        data.fps is int && data.fps >= 24 && data.fps <= 60 &&
+        data.durationSeconds is int && data.durationSeconds >= 5 && data.durationSeconds <= 60 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 50000000000 &&
+        isValidRenderMode(data.renderMode) &&
+        isValidRenderStatus(data.status) &&
+        data.localAvailable is bool &&
+        (!('localFileName' in data) || (data.localFileName is string && data.localFileName.size() <= 180)) &&
+        (!('sceneSpecJson' in data) || (data.sceneSpecJson is string && data.sceneSpecJson.size() <= 24000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStoragePreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.storageBudgetMb is int && data.storageBudgetMb >= 256 && data.storageBudgetMb <= 20480 &&
+        data.autoCleanCache is bool &&
+        data.offlineOnlyMode is bool &&
+        isValidResolution(data.defaultResolution) &&
+        data.defaultFps is int && data.defaultFps >= 24 && data.defaultFps <= 60 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Subcollections ---
+    match /users/{userId}/projects/{projectId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(projectId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'prompt', 'directorNotes', 'scenePreset',
+          'durationSeconds', 'resolution', 'fps', 'cameraMode',
+          'sceneSpecJson', 'cloudSynced', 'storageBytesEstimate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'prompt', 'directorNotes', 'scenePreset',
+          'durationSeconds', 'resolution', 'fps', 'cameraMode',
+          'sceneSpecJson', 'cloudSynced', 'storageBytesEstimate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidVideoProject(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidVideoProject(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'prompt', 'directorNotes', 'scenePreset',
+          'durationSeconds', 'resolution', 'fps', 'cameraMode',
+          'sceneSpecJson', 'cloudSynced', 'storageBytesEstimate', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/renders/{renderId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(renderId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(renderId) &&
+        incoming().keys().hasAll([
+          'userId', 'projectId', 'projectTitle', 'resolution', 'codec',
+          'fps', 'durationSeconds', 'fileSizeBytes', 'renderMode',
+          'status', 'localAvailable', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'projectId', 'projectTitle', 'resolution', 'codec',
+          'fps', 'durationSeconds', 'fileSizeBytes', 'renderMode',
+          'status', 'localAvailable', 'localFileName', 'sceneSpecJson',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidRenderRecord(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(renderId) &&
+        isValidRenderRecord(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'fileSizeBytes', 'localAvailable', 'localFileName', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(renderId);
+    }
+
+    match /users/{userId}/settings/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(prefId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(prefId) &&
+        incoming().keys().hasAll([
+          'userId', 'storageBudgetMb', 'autoCleanCache',
+          'offlineOnlyMode', 'defaultResolution', 'defaultFps', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'storageBudgetMb', 'autoCleanCache',
+          'offlineOnlyMode', 'defaultResolution', 'defaultFps', 'updatedAt'
+        ]) &&
+        isValidStoragePreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(prefId) &&
+        isValidStoragePreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storageBudgetMb', 'autoCleanCache', 'offlineOnlyMode',
+          'defaultResolution', 'defaultFps', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}
